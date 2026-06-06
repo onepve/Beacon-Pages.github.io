@@ -232,14 +232,27 @@ button:disabled{opacity:.5;cursor:not-allowed}
         <input type="text" id="account" placeholder="输入你的用户名" autocomplete="username" maxlength="64">
         <div class="field-hint" id="accountHint"></div>
       </div>
-      <div class="field">
+      <div class="field" id="passwordField">
+        <label for="password">密码</label>
+        <input type="password" id="password" placeholder="设置密码，至少6位" autocomplete="new-password" maxlength="64">
+        <div class="field-hint" id="passwordHint"></div>
+      </div>
+      <div class="field" id="emailField" style="display:none">
         <label for="email">邮箱</label>
         <input type="email" id="email" placeholder="your@email.com" autocomplete="email" maxlength="128">
         <div class="field-hint" id="emailHint"></div>
       </div>
-      <div class="field" style="flex-direction:row;align-items:center;gap:8px;padding-top:2px">
-        <input type="checkbox" id="rememberMe" style="width:18px;height:18px;accent-color:#3b82f6;cursor:pointer;flex-shrink:0;margin:0">
-        <label for="rememberMe" style="margin:0;cursor:pointer;user-select:none;font-weight:500;font-size:13px;color:#cbd5e1">记住用户名和邮箱</label>
+      <div class="field" id="uuidField" style="display:none">
+        <label for="uuid">UUID</label>
+        <input type="text" id="uuid" placeholder="填写你的 UUID" maxlength="64">
+        <div class="field-hint" id="uuidHint"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px" id="forgotRow">
+        <div class="field" style="flex-direction:row;align-items:center;gap:8px;margin:0;padding:0">
+          <input type="checkbox" id="rememberMe" style="width:18px;height:18px;accent-color:#3b82f6;cursor:pointer;flex-shrink:0;margin:0">
+          <label for="rememberMe" style="margin:0;cursor:pointer;user-select:none;font-weight:500;font-size:13px;color:#cbd5e1">记住用户名</label>
+        </div>
+        <button type="button" id="forgotBtn" style="background:none;border:none;color:#3b82f6;font-size:13px;cursor:pointer;padding:4px 0;text-decoration:underline">忘记密码？</button>
       </div>
       <div class="actions">
         <button class="primary-btn" id="submitBtn">
@@ -353,7 +366,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
     AUTH_USER_NOT_FOUND:    { cls:'msg-warn',   title:'用户不存在' },
     AUTH_USER_BANNED:       { cls:'msg-error',  title:'用户已封禁' },
     AUTH_METHOD_NOT_ALLOWED:{ cls:'msg-error',  title:'请求方式错误' },
-    KV_WRITE_LIMIT_EXCEEDED:{ cls:'msg-error',  title:'写入额度用尽' },
+    KV_WRITE_LIMIT_EXCEEDED:{ cls:'msg-error',  title:'写入额度用尽'},
+    AUTH_MIGRATION_REQUIRED:{ cls:'msg-warn',  title:'设置密码' },
+    AUTH_MIGRATE_SUCCESS:{ cls:'msg-success',  title:'密码设置成功' },
+    AUTH_MIGRATE_FAILED:{ cls:'msg-error',  title:'迁移失败' },
+    AUTH_PASSWORD_WRONG:{ cls:'msg-error',  title:'密码错误' },
+    AUTH_RESET_SUCCESS:{ cls:'msg-success',  title:'重置成功' },
+    AUTH_RESET_FAILED:{ cls:'msg-error',  title:'重置失败' },
   };
 
   // ── DOM refs ──
@@ -362,13 +381,20 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
   const authPanel   = $('#authPanel');
   const resultPanel = $('#resultPanel');
-  const authTitle   = $('#authTitle');
-  const authDesc    = $('#authDesc');
+  const submitBtn   = $('#submitBtn');
   const accountInp  = $('#account');
-  const emailInp    = $('#email');
   const accountHint = $('#accountHint');
+  const passwordInp = $('#password');
+  const passwordHint = $('#passwordHint');
+  const emailInp    = $('#email');
   const emailHint   = $('#emailHint');
-  const submitBtn   = $('#submitBtn');
+  const uuidInp     = $('#uuid');
+  const uuidHint    = $('#uuidHint');
+  const passwordField = $('#passwordField');
+  const emailField  = $('#emailField');
+  const uuidField   = $('#uuidField');
+  const forgotRow   = $('#forgotRow');
+  const forgotBtn   = $('#forgotBtn');
   const submitText  = $('#submitText');
   const submitSpin  = $('#submitSpinner');
   const authMsg     = $('#authMsg');
@@ -381,122 +407,186 @@ button:disabled{opacity:.5;cursor:not-allowed}
     btn.addEventListener('click', () => switchMode(btn.dataset.mode));
   });
 
-  function switchMode(mode) {
-    if (state.loading) return;
-    state.mode = mode;
-    $$('.tab-btn').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === mode ? 'true' : 'false'));
-    if (mode === 'signup') {
-      authTitle.textContent = '创建用户账户';
-      authDesc.textContent  = '先完成注册，成功后会自动切换到登录模式。';
-      submitText.textContent = '创建账户';
-    } else {
-      authTitle.textContent = '登录账户';
-      authDesc.textContent  = '输入已注册的用户名和邮箱完成登录。';
-      submitText.textContent = '登录';
-    }
-    clearMsg();
-    clearHints();
-    // hide result
-    resultPanel.classList.remove('show');
-    authPanel.style.display = '';
-  }
+  function switchMode(mode) {
+    if (state.loading) return;
+    state.mode = mode;
+    state.isMigrate = false;
+    $$('.tab-btn').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === mode ? 'true' : 'false'));
+    // Show/hide fields based on mode
+    accountInp.style.display = '';
+    passwordField.style.display = '';
+    emailField.style.display = 'none';
+    uuidField.style.display = 'none';
+    forgotRow.style.display = 'none';
+    document.querySelector('.tabs').style.display = '';
+    if (mode === 'signup') {
+      authTitle.textContent = '创建用户账户';
+      authDesc.textContent  = '设置用户名和密码即可注册。';
+      submitText.textContent = '创建账户';
+      passwordInp.placeholder = '设置密码，至少6位';
+      passwordInp.autocomplete = 'new-password';
+    } else if (mode === 'signin') {
+      authTitle.textContent = '登录账户';
+      authDesc.textContent  = '输入用户名和密码完成登录。';
+      submitText.textContent = '登录';
+      passwordInp.placeholder = '输入密码';
+      passwordInp.autocomplete = 'current-password';
+      forgotRow.style.display = 'flex';
+    } else if (mode === 'migrate') {
+      state.isMigrate = true;
+      authTitle.textContent = '设置密码';
+      authDesc.textContent  = '老用户，请输入邮箱验证后设置密码。';
+      submitText.textContent = '设置密码';
+      emailField.style.display = '';
+      passwordInp.placeholder = '设置新密码，至少6位';
+      passwordInp.autocomplete = 'new-password';
+      document.querySelector('.tabs').style.display = 'none';
+    } else if (mode === 'reset') {
+      authTitle.textContent = '重置密码';
+      authDesc.textContent  = '输入UUID或邮箱，设置新密码。';
+      submitText.textContent = '重置密码';
+      accountInp.style.display = 'none';
+      passwordField.style.display = 'none';
+      emailField.style.display = '';
+      uuidField.style.display = '';
+      passwordInp.placeholder = '设置新密码，至少6位';
+      passwordInp.autocomplete = 'new-password';
+      document.querySelector('.tabs').style.display = 'none';
+    }
+    clearMsg();
+    clearHints();
+    resultPanel.classList.remove('show');
+    authPanel.style.display = '';
+  }
+
 
   // ── form submission ──
-  submitBtn.addEventListener('click', handleSubmit);
-  document.addEventListener('keydown', e => { if (e.key === 'Enter') handleSubmit(); });
+    submitBtn.addEventListener('click', handleSubmit);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') handleSubmit(); });
+  if (forgotBtn) forgotBtn.addEventListener('click', () => switchMode('reset'));
 
-  async function handleSubmit() {
-    if (state.loading) return;
-    clearMsg();
-    clearHints();
-
-    const account = accountInp.value.trim();
-    const email   = emailInp.value.trim();
-
-    // client-side validation
-    let valid = true;
-    if (!account) { accountHint.textContent = '请输入用户名'; accountInp.setAttribute('aria-invalid','true'); valid = false; }
-    else { accountInp.removeAttribute('aria-invalid'); }
-    if (!email) { emailHint.textContent = '请输入邮箱'; emailInp.setAttribute('aria-invalid','true'); valid = false; }
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { emailHint.textContent = '邮箱格式不正确'; emailInp.setAttribute('aria-invalid','true'); valid = false; }
-    else { emailInp.removeAttribute('aria-invalid'); }
-
-    if (!valid) return;
-
-    setLoading(true);
-    try {
-      const endpoint = API_BASE + (state.mode === 'signup' ? '/register/api' : '/register/login');
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account, email }),
-      });
-      const data = await resp.json();
-
-      const code = data.code || '';
-      const meta = CODE_MESSAGES[code] || { cls:'msg-error', title:'未知响应' };
-      const message = data.message || '服务器没有返回具体信息';
-
-      if (code === 'AUTH_SIGNUP_SUCCESS') {
-        // signup OK → auto switch to signin
-        showMsg('msg-success', '✅ ' + meta.title, message + ' 请点击登录。');
-        // pre-fill and switch
-        setTimeout(() => switchMode('signin'), 1200);
-      } else if (code === 'AUTH_SIGNUP_EXISTS') {
-        // already exists → switch to signin
-        showMsg('msg-warn', 'ℹ️ ' + meta.title, message);
-        setTimeout(() => switchMode('signin'), 1200);
-      } else if (code === 'AUTH_SIGNIN_SUCCESS') {
-        // signin OK → store in localStorage, redirect to user dashboard
-        const user = data.data || {};
-        const node = user.node || {};
-        const u = user.user || {};
-        // 记住我功能：勾选时保存凭据，否则清除
-        if (document.getElementById('rememberMe').checked) {
-          localStorage.setItem('beacon_remembered', JSON.stringify({
-            account: user.account || '',
-            email: user.email || '',
-          }));
-        } else {
-          localStorage.removeItem('beacon_remembered');
-        }
-        localStorage.setItem('beacon_user', JSON.stringify({
-          account: user.account || '',
-          email: user.email || '',
-          uuid: node.uuid || '',
-          token: node.token || '',
-          subUrl: node.subscriptionUrl || '',
-          verUrl: node.versionUrl || '',
-          traffic: u.traffic || 0,
-          used_traffic: u.used_traffic || 0,
-        }));
-        location.href = '/user';
-        return;
-      } else if (code === 'AUTH_VALIDATION_ERROR') {
-        // field-level errors
-        const errors = (data.data && data.data.errors) || {};
-        if (errors.account) accountHint.textContent = errors.account;
-        if (errors.email)   emailHint.textContent   = errors.email;
-        showMsg(meta.cls, '⚠️ ' + meta.title, message);
-      } else if (code === 'AUTH_USER_NOT_FOUND') {
-        showMsg('msg-warn', '🔍 ' + meta.title, message + ' 请切换到注册模式完成注册。');
-        if (data.data && data.data.nextMode === 'signup') {
-          setTimeout(() => switchMode('signup'), 1200);
-        }
-      } else if (code === 'AUTH_SIGNUP_DISABLED') {
-        showMsg('msg-warn', '🚫 ' + meta.title, message);
-      } else if (code === 'AUTH_USER_BANNED') {
-        showMsg('msg-error', '⛔ ' + meta.title, message + ' 请联系管理员解封。');
-      } else {
-        // generic error
-        showMsg(meta.cls, '⚠️ ' + meta.title, message);
-      }
-    } catch (err) {
-      showMsg('msg-error', '🌐 网络错误', '请求发送失败，请检查网络连接后重试。' + (err.message ? ' (' + err.message + ')' : ''));
-    } finally {
-      setLoading(false);
-    }
-  }
+    async function handleSubmit() {
+    if (state.loading) return;
+    clearMsg();
+    clearHints();
+
+    const account = accountInp.value.trim();
+    const password = passwordInp.value.trim();
+    const email = emailInp.value.trim();
+    const uuid = uuidInp.value.trim();
+
+    // client-side validation
+    let valid = true;
+    if (state.mode === 'signup' || state.mode === 'signin' || state.mode === 'migrate') {
+      if (!account) { accountHint.textContent = '请输入用户名'; accountInp.setAttribute('aria-invalid','true'); valid = false; }
+      else { accountInp.removeAttribute("aria-invalid"); }
+      if (!password) { passwordHint.textContent = '请输入密码'; passwordInp.setAttribute('aria-invalid','true'); valid = false; }
+      else if (password.length < 6) { passwordHint.textContent = '密码不能少于6位'; passwordInp.setAttribute('aria-invalid','true'); valid = false; }
+      else { passwordInp.removeAttribute("aria-invalid"); }
+    }
+    if (state.mode === 'migrate') {
+      if (!email) { emailHint.textContent = '请输入邮箱'; emailInp.setAttribute('aria-invalid','true'); valid = false; }
+      else { emailInp.removeAttribute("aria-invalid"); }
+    }
+    if (state.mode === 'reset') {
+      if (!uuid && !email) { uuidHint.textContent = '请输入UUID或邮箱'; valid = false; }
+    }
+
+    if (!valid) return;
+
+    setLoading(true);
+    try {
+      let endpoint = API_BASE;
+      let body = {};
+      if (state.mode === 'signup') {
+        endpoint += '/register/api';
+        body = { account, password };
+      } else if (state.mode === 'signin') {
+        endpoint += '/register/login';
+        body = { account, password };
+      } else if (state.mode === 'migrate') {
+        endpoint += '/register/migrate';
+        body = { account, email, password };
+      } else if (state.mode === 'reset') {
+        endpoint += '/register/reset';
+        body = { uuid: uuid || undefined, email: email || undefined, newPassword: password };
+      }
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await resp.json();
+
+      const code = data.code || '';
+      const meta = CODE_MESSAGES[code] || { cls:'msg-error', title:'未知响应' };
+      const message = data.message || '服务器没有返回具体信息';
+
+      if (code === 'AUTH_SIGNUP_SUCCESS') {
+        showMsg('msg-success', '✅ ' + meta.title, message + ' 请点击登录。');
+        setTimeout(() => switchMode('signin'), 1200);
+      } else if (code === 'AUTH_SIGNUP_EXISTS') {
+        showMsg('msg-warn', 'ℹ️ ' + meta.title, message);
+        setTimeout(() => switchMode('signin'), 1200);
+      } else if (code === 'AUTH_MIGRATION_REQUIRED') {
+        // Old user needs to set password first
+        const d = data.data || {};
+        showMsg('msg-warn', '⏰ ' + meta.title, message);
+        setTimeout(() => {
+          if (d.account) accountInp.value = d.account;
+          if (d.email) emailInp.value = d.email;
+          switchMode('migrate');
+        }, 800);
+      } else if (code === 'AUTH_MIGRATE_SUCCESS' || code === 'AUTH_RESET_SUCCESS') {
+        showMsg('msg-success', '✅ ' + meta.title, message);
+        setTimeout(() => switchMode('signin'), 1500);
+      } else if (code === 'AUTH_SIGNIN_SUCCESS') {
+        const user = data.data || {};
+        const node = user.node || {};
+        const u = user.user || {};
+        const rememberedAccount = document.getElementById('rememberMe').checked;
+        if (rememberedAccount) {
+          localStorage.setItem('beacon_remembered', JSON.stringify({ account: user.account || '' }));
+        } else {
+          localStorage.removeItem('beacon_remembered');
+        }
+        localStorage.setItem('beacon_user', JSON.stringify({
+          account: user.account || '',
+          email: user.email || '',
+          uuid: node.uuid || '',
+          token: node.token || '',
+          subUrl: node.subscriptionUrl || '',
+          verUrl: node.versionUrl || '',
+          traffic: u.traffic || 0,
+          used_traffic: u.used_traffic || 0,
+        }));
+        location.href = '/user';
+        return;
+      } else if (code === 'AUTH_VALIDATION_ERROR') {
+        const errors = (data.data && data.data.errors) || {};
+        if (errors.account) accountHint.textContent = errors.account;
+        if (errors.password) passwordHint.textContent = errors.password;
+        if (errors.email) emailHint.textContent = errors.email;
+        if (errors.uuid) uuidHint.textContent = errors.uuid;
+        showMsg(meta.cls, '⚠️ ' + meta.title, message);
+      } else if (code === 'AUTH_USER_NOT_FOUND') {
+        showMsg('msg-warn', '🔍 ' + meta.title, message + ' 请切换到注册模式完成注册。');
+        if (data.data && data.data.nextMode === 'signup') {
+          setTimeout(() => switchMode('signup'), 1200);
+        }
+      } else if (code === 'AUTH_SIGNUP_DISABLED') {
+        showMsg('msg-warn', '🚇 ' + meta.title, message);
+      } else if (code === 'AUTH_USER_BANNED') {
+        showMsg('msg-error', '⟵ ' + meta.title, message + ' 请联系管理员解封。');
+      } else {
+        showMsg(meta.cls, '⚠️ ' + meta.title, message);
+      }
+    } catch (err) {
+      showMsg('msg-error', '🔪 网络错误', '请求发送失败，请检查网络连接后重试。' + (err.message ? ' (' + err.message + ')' : ''));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function showResult(data) {
     authPanel.style.display = 'none';
@@ -562,14 +652,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
     authMsg.innerHTML = '';
   }
 
-  function clearHints() {
-    accountHint.textContent = '';
-    emailHint.textContent = '';
-    accountInp.removeAttribute('aria-invalid');
-    emailInp.removeAttribute('aria-invalid');
-  }
-
-  function copyText(text, btn) {
+    function clearHints() {
+    accountHint.textContent = '';
+    passwordHint.textContent = '';
+    emailHint.textContent = '';
+    uuidHint.textContent = '';
+    accountInp.removeAttribute('aria-invalid');
+    passwordInp.removeAttribute('aria-invalid');
+    emailInp.removeAttribute('aria-invalid');
+    uuidInp.removeAttribute('aria-invalid');
+  }
+function copyText(text, btn) {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text).then(() => showToast('已复制到剪贴板'));
     } else {
