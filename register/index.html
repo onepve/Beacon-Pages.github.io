@@ -490,6 +490,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
     }
     if (state.mode === 'reset') {
       if (!uuid && !email) { uuidHint.textContent = '请输入UUID或邮箱'; valid = false; }
+      if (!password) { passwordHint.textContent = '密码不能为空'; passwordInp.setAttribute('aria-invalid','true'); valid = false; }
+      else if (password.length < 6) { passwordHint.textContent = '密码不能少于6位'; passwordInp.setAttribute('aria-invalid','true'); valid = false; }
+      else { passwordInp.removeAttribute('aria-invalid'); }
     }
 
     if (!valid) return;
