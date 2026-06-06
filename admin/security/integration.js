@@ -1,4 +1,4 @@
-(function(){
+﻿(function(){
   'use strict';
 
   // ══════════════════════════════════════════
@@ -443,7 +443,7 @@
           '<input type="text" id="sec-user-search" placeholder="搜索 UUID / 用户名 / 邮箱 / IP ..." value="'+escAttr(q)+'" onchange="window._secLoadUsers()" onkeydown="if(event.key===\'Enter\')window._secLoadUsers()">' +
           '<select id="sec-user-status" onchange="window._secLoadUsers()"><option value="">全部状态</option><option value="active"'+(st==='active'?' selected':'')+'>活跃</option><option value="banned"'+(st==='banned'?' selected':'')+'>已封禁</option></select>' +
           '<select id="sec-user-multiaccount" onchange="window._secLoadUsers()"><option value="">全部用户</option><option value="only"'+(ma==='only'?' selected':'')+'>多账号用户</option></select>' +
-          '<select id="sec-user-multiaccount-type" onchange="window._secLoadUsers()" style="display:'+(ma==='only'?'inline':'none')+';max-width:140px"><option value="">全部类型</option><option value="account">同名用户</option><option value="email">同邮箱</option><option value="lastIp">同IP</option><option value="userKey">同身份</option></select>' +
+          '<select id="sec-user-multiaccount-type" onchange="window._secLoadUsers()" style="display:'+(ma==='only'?'inline':'none')+';max-width:140px"><option value="">全部类型</option><option value="account">同名用户</option><option value="email">同邮箱</option><option value="lastIp">同IP</option></select>' +
           '<button class="sec-btn sec-btn-primary" onclick="window._secLoadUsers()">🔍 搜索</button>' +
           '<button class="sec-btn sec-btn-danger sec-btn-sm" id="sec-batch-ban" disabled>批量封禁</button>' +
           '<button class="sec-btn sec-btn-sm" id="sec-batch-restore" disabled>批量解禁</button>' +
@@ -476,7 +476,7 @@
     if (s.active != null) parts.push('活跃 '+s.active);
     if (s.banned != null) parts.push('封禁 '+s.banned);
     var mb = (s && s.multiByType) || {};
-    var typeLabels = { account:'同名账户', email:'同邮箱', lastIp:'同IP', userKey:'同身份' };
+    var typeLabels = { account:'同名账户', email:'同邮箱', lastIp:'同IP' };
     for (var mk in mb) {
       if (mb.hasOwnProperty(mk)) {
         var mv = mb[mk];
@@ -494,7 +494,7 @@
     const multiAccountBadge = (u) => {
       if (!u.multiAccount?.isMulti) return '-';
       const types = (u.multiAccount.types||[]);
-      const labels = { account:'同名', email:'同邮箱', lastIp:'同IP', userKey:'同身份' };
+      const labels = { account:'同名', email:'同邮箱', lastIp:'同IP' };
       const badges = types.map(t => '<span class="sec-badge sec-badge-high">'+esc(labels[t]||t)+'</span>').join(' ');
       const count = u.multiAccount.maxCount > 2 ? (' ×'+u.multiAccount.maxCount) : '';
       return '<span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">'+badges+'<span style="font-size:10px;color:#ef4444">'+count+'</span></span>';
@@ -555,7 +555,7 @@
     const multiAccountBadge = (u) => {
       if (!u.multiAccount?.isMulti) return '-';
       const types = (u.multiAccount.types||[]);
-      const labels = { account:'同名', email:'同邮箱', lastIp:'同IP', userKey:'同身份' };
+      const labels = { account:'同名', email:'同邮箱', lastIp:'同IP' };
       const badges = types.map(t => '<span class="sec-badge sec-badge-high">'+esc(labels[t]||t)+'</span>').join(' ');
       const count = u.multiAccount.maxCount > 2 ? (' ×'+u.multiAccount.maxCount) : '';
       return '<span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">'+badges+'<span style="font-size:10px;color:#ef4444">'+count+'</span></span>';
